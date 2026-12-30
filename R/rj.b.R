@@ -1,4 +1,9 @@
 
+# the options which, when changed, require the script to be run again. changes
+# to anything else (i.e. resizing an image) leave the existing results in place.
+# this needs to match the clearWiths in rj.r.yaml and rjp.r.yaml
+.clearWith <- c('code', 'toggle', 'R', 'vars', 'output')
+
 RjClass <- R6::R6Class(
     "RjClass",
     inherit = RjBase,
@@ -6,9 +11,98 @@ RjClass <- R6::R6Class(
         saveColumns=function() FALSE
     ),
     private = list(
+        .recreateResults = function() {
+
+            # the results are created by the script, so they don't exist when the
+            # analysis is loaded, and jmvcore only restores results which exist.
+            # here we recreate them (empty), so jmvcore can restore them
+
+            path <- private$.statePathSource()
+            Encoding(path) <- 'UTF-8'
+
+            if ( ! base::file.exists(path))
+                return()
+
+            jmvcore:::initProtoBuf()
+
+            conn <- file(path, open="rb", raw=TRUE)
+            on.exit(close(conn), add=TRUE)
+
+            pb <- jmvcore:::RProtoBuf_read(jamovi.coms.AnalysisResponse, conn)
+
+            for (itemPB in pb$results$group$elements) {
+
+                # jmvcore adds these itself
+                if (itemPB$name %in% c('syntax', 'debug', '.weights'))
+                    next()
+
+                if ( ! is.null(self$results$get(itemPB$name)))
+                    next()
+
+                if (itemPB$has('preformatted')) {
+                    item <- jmvcore::Preformatted$new(
+                        self$options,
+                        name=itemPB$name,
+                        title=itemPB$title,
+                        clearWith=.clearWith)
+                } else if (itemPB$has('html')) {
+                    item <- jmvcore::Html$new(
+                        self$options,
+                        name=itemPB$name,
+                        title=itemPB$title,
+                        clearWith=.clearWith)
+                } else if (itemPB$has('image')) {
+                    item <- jmvcore::Image$new(
+                        self$options,
+                        name=itemPB$name,
+                        title=itemPB$title,
+                        renderFun='.render',
+                        clearWith=.clearWith)
+                    # the size before any resizing by the user
+                    item$setSize2(
+                        widthM=itemPB$image$widthM,
+                        heightM=itemPB$image$heightM,
+                        widthB=itemPB$image$widthB,
+                        heightB=itemPB$image$heightB)
+                } else {
+                    next()
+                }
+
+                self$results$add(item)
+            }
+        },
+        .adoptImages = function() {
+
+            # images created by the script have an options object of their own,
+            # so can't see the sizes the user has resized them to. here we
+            # replace them with equivalents which use the analysis' options
+
+            for (name in self$results$itemNames) {
+                image <- self$results$get(name)
+                if ( ! inherits(image, 'Image'))
+                    next()
+                adopted <- jmvcore::Image$new(
+                    self$options,
+                    name=name,
+                    title=image$title,
+                    renderFun='.render',
+                    width=image$width,
+                    height=image$height,
+                    clearWith=.clearWith)
+                adopted$setState(image$state)
+                self$results$add(adopted)
+            }
+        },
         .run = function() {
 
+            # lastRun is filled when the script completes, and is cleared by
+            # changes which require the script to be run again
+            lastRun <- self$results$get('lastRun')
+            if (lastRun$isFilled())
+                return()
+
             self$results$clear()
+            self$results$add(lastRun)
 
             code <- self$options$code
             echo <- self$options$output == 'echo'
@@ -141,6 +235,8 @@ RjClass <- R6::R6Class(
                 # text$setContent(result)
             }
 
+            private$.adoptImages()
+            lastRun$setContent('complete')
         },
         .render=function(image, ...) {
             recordedPlot <- image$state
@@ -249,40 +345,7 @@ RjClass <- R6::R6Class(
                 return('')
         },
         .load=function(vChanges=character()) {
-
-            jmvcore:::initProtoBuf()
-
-            path <- private$.statePathSource()
-            Encoding(path) <- 'UTF-8'
-
-            if (base::file.exists(path)) {
-                conn <- file(path, open="rb", raw=TRUE)
-                on.exit(close(conn), add=TRUE)
-
-                pb <- jmvcore:::RProtoBuf_read(jamovi.coms.AnalysisResponse, conn)
-                groupPB <- pb$results$group
-
-                for (itemPB in groupPB$elements) {
-                    if (itemPB$has('preformatted')) {
-                        self$results$add(jmvcore::Preformatted$new(
-                            self$options,
-                            name=itemPB$name,
-                            title=itemPB$title))
-                    } else if (itemPB$has('image')) {
-                        self$results$add(jmvcore::Image$new(
-                            self$options,
-                            name=itemPB$name,
-                            title=itemPB$title,
-                            renderFun='.render',
-                            width=itemPB$image$width,
-                            height=itemPB$image$height))
-                    }
-                }
-
-                oChanges <- private$.options$compProtoBuf(pb$options)
-                private$.results$fromProtoBuf(pb$results, oChanges, vChanges)
-            }
-
-            private$.clear(vChanges)
+            private$.recreateResults()
+            super$.load(vChanges)
         })
 )

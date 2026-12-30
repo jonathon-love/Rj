@@ -4,8 +4,25 @@ title: R
 jrs:   '1.1'
 
 items:
+  - name: lastRun
+    type: Preformatted
+    title: ''
+    visible: false
+    clearWith:
+      - code
+      - toggle
+      - R
+      - vars
+      - output
+
   - name: createdColumns
     type: Output
     initInRun: true
+    clearWith:
+      - code
+      - toggle
+      - R
+      - vars
+      - output
 
 ...

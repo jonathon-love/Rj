@@ -76,14 +76,26 @@ RjOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 RjResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
     "RjResults",
     inherit = jmvcore::Group,
-    active = list(),
+    active = list(
+        lastRun = function() private$.items[["lastRun"]]),
     private = list(),
     public=list(
         initialize=function(options) {
             super$initialize(
                 options=options,
                 name="",
-                title="R")}))
+                title="R")
+            self$add(jmvcore::Preformatted$new(
+                options=options,
+                name="lastRun",
+                title="",
+                visible=FALSE,
+                clearWith=list(
+                    "code",
+                    "toggle",
+                    "R",
+                    "vars",
+                    "output")))}))
 
 RjBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
     "RjBase",
@@ -117,6 +129,7 @@ RjBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #' @param toggle .
 #' @return A results object containing:
 #' \tabular{llllll}{
+#'   \code{results$lastRun} \tab \tab \tab \tab \tab a preformatted \cr
 #' }
 #'
 #' @export

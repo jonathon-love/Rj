@@ -3,6 +3,16 @@ name:  Rj
 title: R
 jrs:   '1.1'
 
-items: []
+items:
+  - name: lastRun
+    type: Preformatted
+    title: ''
+    visible: false
+    clearWith:
+      - code
+      - toggle
+      - R
+      - vars
+      - output
 
 ...
