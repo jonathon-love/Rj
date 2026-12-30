@@ -52,7 +52,7 @@ eval <- function(script, data, echo, root, figWidth=400, figHeight=300, saveColu
             root$add(results)
 
             if (inherits(object, 'shiny.tag')) {
-                value <- object
+                value <- as.character(object)
             } else if (is.character(object) && ! capture) {
                 value <- object
             } else {
