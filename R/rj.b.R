@@ -102,6 +102,12 @@ RjClass <- R6::R6Class(
 
                 } else {
 
+                    # the jamovi engine can have an empty PATH, but R needs one
+                    # to clean up its temp directory when it exits
+                    env <- character()
+                    if (Sys.getenv('PATH') == '')
+                        env <- 'PATH=/usr/bin:/bin:/usr/sbin:/sbin'
+
                     result <- system2(
                         command=R$path,
                         args=c(
@@ -110,7 +116,8 @@ RjClass <- R6::R6Class(
                             '--slave'),
                         stdout=TRUE,
                         stderr=TRUE,
-                        input=script)
+                        input=script,
+                        env=env)
                 }
 
                 for (line in result) {

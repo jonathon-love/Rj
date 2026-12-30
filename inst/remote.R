@@ -24,9 +24,9 @@ openNew <- function(data = NULL, title = "") {
 reportError <- function(result) {
     error <- attr(result, 'condition')
     if ( ! is.null(error$message)) {
-        cat('ERROR:', error$message)
+        cat(paste0('ERROR: ', error$message, '\n'))
     } else {
-        cat('ERROR: Unknown error')
+        cat('ERROR: Unknown error\n')
     }
 }
 
