@@ -22,6 +22,7 @@ analyses:
     menuSubgroup: Rj
     arbitraryCode: true
     arbitraryCode2: true
+    category: analyses
   - title: Rj Editor +
     name: Rjp
     ns: Rj
@@ -30,5 +31,6 @@ analyses:
     menuTitle: Rj Editor +
     arbitraryCode: true
     arbitraryCode2: true
+    category: analyses
 
 ...
