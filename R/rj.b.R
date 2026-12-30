@@ -12,13 +12,10 @@ RjClass <- R6::R6Class(
 
             code <- self$options$code
             echo <- self$options$output == 'echo'
-            figWidth  <- self$options$figWidth
-            figHeight <- self$options$figHeight
 
             if (self$options$R == 'bundled') {
 
                 eval(code, self$data, echo, self$results,
-                     figWidth=figWidth, figHeight=figHeight,
                      saveColumns=self$saveColumns)
 
             } else {
@@ -37,8 +34,6 @@ RjClass <- R6::R6Class(
                 script <- gsub('{{CODE}}', code, script, fixed=TRUE)
                 script <- gsub('{{DATASET}}', datasetPath, script, fixed=TRUE)
                 script <- gsub('{{OUTPATH}}', outputPath, script, fixed=TRUE)
-                script <- gsub('{{FIGWIDTH}}', figWidth, script, fixed=TRUE)
-                script <- gsub('{{FIGHEIGHT}}', figHeight, script, fixed=TRUE)
                 script <- gsub('{{ECHO}}', echo, script, fixed=TRUE)
 
                 columns <- self$options$get('vars')

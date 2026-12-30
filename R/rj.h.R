@@ -10,8 +10,6 @@ RjOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
             R = "bundled",
             vars = NULL,
             output = "noEcho",
-            figWidth = "",
-            figHeight = "",
             toggle = FALSE, ...) {
 
             super$initialize(
@@ -49,16 +47,6 @@ RjOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     "noEcho",
                     "echo"),
                 default="noEcho")
-            private$..figWidth <- jmvcore::OptionString$new(
-                "figWidth",
-                figWidth,
-                default="",
-                hidden=TRUE)
-            private$..figHeight <- jmvcore::OptionString$new(
-                "figHeight",
-                figHeight,
-                default="",
-                hidden=TRUE)
             private$..toggle <- jmvcore::OptionBool$new(
                 "toggle",
                 toggle,
@@ -69,8 +57,6 @@ RjOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
             self$.addOption(private$..R)
             self$.addOption(private$..vars)
             self$.addOption(private$..output)
-            self$.addOption(private$..figWidth)
-            self$.addOption(private$..figHeight)
             self$.addOption(private$..toggle)
         }),
     active = list(
@@ -78,16 +64,12 @@ RjOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
         R = function() private$..R$value,
         vars = function() private$..vars$value,
         output = function() private$..output$value,
-        figWidth = function() private$..figWidth$value,
-        figHeight = function() private$..figHeight$value,
         toggle = function() private$..toggle$value),
     private = list(
         ..code = NA,
         ..R = NA,
         ..vars = NA,
         ..output = NA,
-        ..figWidth = NA,
-        ..figHeight = NA,
         ..toggle = NA)
 )
 
@@ -132,8 +114,6 @@ RjBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #' @param R .
 #' @param vars .
 #' @param output .
-#' @param figWidth .
-#' @param figHeight .
 #' @param toggle .
 #' @return A results object containing:
 #' \tabular{llllll}{
@@ -146,8 +126,6 @@ Rj <- function(
     R = "bundled",
     vars,
     output = "noEcho",
-    figWidth = "",
-    figHeight = "",
     toggle = FALSE) {
 
     if ( ! requireNamespace("jmvcore", quietly=TRUE))
@@ -165,8 +143,6 @@ Rj <- function(
         R = R,
         vars = vars,
         output = output,
-        figWidth = figWidth,
-        figHeight = figHeight,
         toggle = toggle)
 
     analysis <- RjClass$new(

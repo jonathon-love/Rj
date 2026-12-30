@@ -83,33 +83,7 @@ const css = `
 }
 
 #r-label, #r-version {
-    grid-row: 3 ;
-}
-
-#figure-size {
-    grid-row: 2;
-    grid-column: 1 / span 2 ;
-    display: grid ;
-    justify-content: left ;
-    align-items: baseline ;
-    grid-gap: 4px ;
-    margin: 10px 0px;
-}
-
-#figure-size-title {
-    grid-column: 1 / span 2;
-    margin-bottom: 8px;
-    font-weight: bold;
-}
-
-#figure-size label {
-    padding-left: 12px ;
-    grid-column: 1 ;
-}
-
-#figure-size input {
-    width: 50px;
-    grid-column: 2 ;
+    grid-row: 2 ;
 }
 
 #run {

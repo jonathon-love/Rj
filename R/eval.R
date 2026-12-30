@@ -1,5 +1,5 @@
 
-eval <- function(script, data, echo, root, figWidth=400, figHeight=300, saveColumns=FALSE, ...) {
+eval <- function(script, data, echo, root, saveColumns=FALSE, ...) {
 
     eval.env <- new.env()
 
@@ -10,18 +10,6 @@ eval <- function(script, data, echo, root, figWidth=400, figHeight=300, saveColu
 
     env <- new.env()
     env$count <- 1
-
-    figWidth <- as.integer(figWidth)
-    if (length(figWidth) == 1 && ! is.na(figWidth))
-        env$figWidth <- figWidth
-    else
-        env$figWidth <- 400
-
-    figHeight <- as.integer(figHeight)
-    if (length(figHeight) == 1 && ! is.na(figHeight))
-        env$figHeight <- figHeight
-    else
-        env$figHeight <- 300
 
     env$echo <- isTRUE(echo)
 
@@ -99,8 +87,8 @@ eval <- function(script, data, echo, root, figWidth=400, figHeight=300, saveColu
             options=options,
             name=paste(env$count),
             renderFun='.render',
-            width=env$figWidth,
-            height=env$figHeight)
+            width=400,
+            height=300)
         root$add(results)
         results$setState(plot)
         env$count <- env$count + 1

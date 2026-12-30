@@ -46,16 +46,6 @@ options:
         - echo
       default: noEcho
 
-    - name: figWidth
-      type: String
-      default: ''
-      hidden: true
-
-    - name: figHeight
-      type: String
-      default: ''
-      hidden: true
-
     - name: toggle
       type: Bool
       default: false

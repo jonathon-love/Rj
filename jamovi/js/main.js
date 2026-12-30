@@ -54,13 +54,6 @@ const events = {
                     <option value="noEcho">Show output only</option>
                     <option value="echo">Show code and output</option>
                 </select>
-                <div id="figure-size">
-                    <div id="figure-size-title">Figure size (px)</div>
-                    <label>Width</label>
-                    <input id="figure-width" placeholder="Default">
-                    <label>Height</label>
-                    <input id="figure-height" placeholder="Default">
-                </div>
             </div>`;
 
         this.$editor = $contents.querySelector('#editor');
@@ -78,14 +71,6 @@ const events = {
         this.$r.addEventListener('change', (event) => {
             ui.R.setValue(this.$r.value);
         });
-
-        this.$figWidth = $config.querySelector('#figure-width');
-        this.$figHeight = $config.querySelector('#figure-height');
-
-        this.$menu.querySelectorAll('input').forEach(el => el.addEventListener('keyup', (event) => {
-            if (event.keyCode == 13)
-                this.run(ui);
-        }));
 
         $config.addEventListener('click', (event) => {
             if (event.target === $config)
@@ -190,8 +175,6 @@ const events = {
             this.$menu.classList.remove('visible');
 
             ui.view.model.options.beginEdit();
-            ui.figWidth.setValue(this.$figWidth.value);
-            ui.figHeight.setValue(this.$figHeight.value);
             ui.output.setValue(this.$output.value);
             ui.R.setValue(this.$r.value);
             ui.view.model.options.endEdit();
@@ -208,8 +191,6 @@ const events = {
 
             ui.view.model.options.beginEdit();
 
-            ui.figWidth.setValue(this.$figWidth.value);
-            ui.figHeight.setValue(this.$figHeight.value);
             ui.output.setValue(this.$output.value);
             ui.R.setValue(this.$r.value);
 
@@ -293,8 +274,6 @@ const events = {
 
         this.editor.setSession(this.currentSession);
 
-        this.$figWidth.value = ui.figWidth.value();
-        this.$figHeight.value = ui.figHeight.value();
         this.$output.value = ui.output.value();
         this.$r.value = ui.R.value();
     },
