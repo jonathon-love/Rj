@@ -116,6 +116,7 @@ RjClass <- R6::R6Class(
 
                 scriptPath <- system.file('remote.R', package='Rj', mustWork=TRUE)
                 outputPath <- tempfile()
+                on.exit(unlink(outputPath))
 
                 datasetPath <- gsub('\\', '/', .datasetPath, fixed=TRUE)
                 outputPath <- gsub('\\', '/', outputPath, fixed=TRUE)
@@ -140,74 +141,21 @@ RjClass <- R6::R6Class(
 
                 R <- private$.findR()
 
-                Sys.unsetenv(c(
-                    'R_ENVIRON',
-                    'R_PROFILE',
-                    'R_PROFILE_USER',
-                    'R_ENVIRON_USER',
-                    'R_LIBS_SITE',
-                    'R_LIBS_USER',
-                    'R_LIBS',
-                    'R_USER',
-                    'HOME'));
-
                 if (Sys.info()['sysname'] == 'Windows') {
 
-                    rcv <- package_version(R$rcv)
-
-                    if (rcv > package_version('4.1.3')) {
-                        libPaths=file.path(rappdirs::user_data_dir(), 'R', 'win-library', '%v')
-                    } else {
-                        libPaths=file.path(Sys.getenv('USERPROFILE'), 'Documents', 'R', 'win-library', '%v')
-                    }
-
-                    Sys.setenv(R_LIBS_USER=libPaths)
-
-                    # Update cleanupCode only for "cli"
+                    # unload cli, as it can crash R when it exits
                     cleanupCode <- '
-                        tryCatch({
-                            try({
-                                cli_dll <- getLoadedDLLs()[["cli"]]
-                                if (!is.null(cli_dll)) {
-                                    dyn.unload(cli_dll[["path"]])
-                                }
-                            }, silent=TRUE)
-                        }, error=function(e) invisible(NULL))
+                        try({
+                            cli_dll <- getLoadedDLLs()[["cli"]]
+                            if (!is.null(cli_dll))
+                                dyn.unload(cli_dll[["path"]])
+                        }, silent=TRUE)
                         '
 
                     script <- paste0(script, cleanupCode)
-
-                    result <- system2(
-                        command='c:\\windows\\system32\\cmd.exe',
-                        args=c(
-                            '/c',
-                            dQuote(R$path),
-                            '--no-save',
-                            '--no-restore',
-                            '--slave'),
-                        stdout=TRUE,
-                        stderr=TRUE,
-                        input=script)
-
-                } else {
-
-                    # the jamovi engine can have an empty PATH, but R needs one
-                    # to clean up its temp directory when it exits
-                    env <- character()
-                    if (Sys.getenv('PATH') == '')
-                        env <- 'PATH=/usr/bin:/bin:/usr/sbin:/sbin'
-
-                    result <- system2(
-                        command=R$path,
-                        args=c(
-                            '--no-save',
-                            '--no-restore',
-                            '--slave'),
-                        stdout=TRUE,
-                        stderr=TRUE,
-                        input=script,
-                        env=env)
                 }
+
+                result <- private$.runSystemR(R, script)
 
                 for (line in result) {
                     if (jmvcore::startsWith(line, 'ERROR: ')) {
@@ -218,15 +166,20 @@ RjClass <- R6::R6Class(
                         if (message == 'Memory segment version is too old')
                             message <- 'A newer version of jamovi is required'
                         stop(message, call.=FALSE)
-
-                    } else if (line == 'OK') {
-                        results <- readRDS(file=outputPath)
-                        for (item in results$items)
-                            self$results$add(item)
                     }
                 }
 
-                unlink(outputPath)
+                # the results are written last, so if they're there, the script
+                # completed. (R's exit status isn't a reliable indication, because
+                # it can crash while exiting)
+                if ( ! file.exists(outputPath)) {
+                    output <- paste(tail(result, 5), collapse='\n')
+                    stop(paste0('System R stopped without returning any results\n', output), call.=FALSE)
+                }
+
+                results <- readRDS(file=outputPath)
+                for (item in results$items)
+                    self$results$add(item)
 
                 # options <- jmvcore::Options$new();
                 # text <- jmvcore::Preformatted$new(options, 'output');
@@ -260,6 +213,58 @@ RjClass <- R6::R6Class(
 
             print(recordedPlot)
             TRUE
+        },
+        .runSystemR = function(R, script) {
+
+            # runs the script with the system R, and returns the lines it output.
+            # we wait with checkpoints, so that the user can interrupt it
+
+            env <- Sys.getenv()
+            env <- env[ ! names(env) %in% c(
+                'R_ENVIRON',
+                'R_PROFILE',
+                'R_PROFILE_USER',
+                'R_ENVIRON_USER',
+                'R_LIBS_SITE',
+                'R_LIBS_USER',
+                'R_LIBS',
+                'R_USER',
+                'HOME')]
+
+            if (Sys.info()['sysname'] == 'Windows') {
+                if (package_version(R$rcv) > package_version('4.1.3'))
+                    env[['R_LIBS_USER']] <- file.path(rappdirs::user_data_dir(), 'R', 'win-library', '%v')
+                else
+                    env[['R_LIBS_USER']] <- file.path(Sys.getenv('USERPROFILE'), 'Documents', 'R', 'win-library', '%v')
+            } else if (Sys.getenv('PATH') == '') {
+                # the jamovi engine can have an empty PATH, but R needs one
+                # to clean up its temp directory when it exits
+                env[['PATH']] <- '/usr/bin:/bin:/usr/sbin:/sbin'
+            }
+
+            scriptPath <- tempfile(fileext='.R')
+            outputPath <- tempfile(fileext='.txt')
+            on.exit(unlink(c(scriptPath, outputPath)))
+
+            writeLines(enc2utf8(script), scriptPath, useBytes=TRUE)
+
+            process <- processx::process$new(
+                command=R$path,
+                args=c('--no-save', '--no-restore', '--slave'),
+                stdin=scriptPath,
+                stdout=outputPath,
+                stderr='2>&1',
+                env=env,
+                cleanup_tree=TRUE,
+                windows_hide_window=TRUE)
+            on.exit(process$kill_tree(), add=TRUE, after=FALSE)
+
+            while (process$is_alive()) {
+                process$wait(timeout=200)
+                private$.checkpoint(flush=FALSE)
+            }
+
+            readLines(outputPath, warn=FALSE, encoding='UTF-8')
         },
         .findR = function() {
 

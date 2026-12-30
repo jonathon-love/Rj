@@ -1,8 +1,8 @@
 
 if (Sys.info()['sysname'] == 'Windows') {
-    Sys.setlocale('LC_ALL', '.UTF-8')
+    invisible(Sys.setlocale('LC_ALL', '.UTF-8'))
 } else {
-    Sys.setlocale('LC_ALL', 'en_US.UTF-8')
+    invisible(Sys.setlocale('LC_ALL', 'en_US.UTF-8'))
 }
 
 openNew <- function(data = NULL, title = "") {
