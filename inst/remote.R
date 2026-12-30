@@ -6,19 +6,12 @@ if (Sys.info()['sysname'] == 'Windows') {
 }
 
 openNew <- function(data = NULL, title = "") {
-    if (requireNamespace("jmvReadWrite", quietly = TRUE)) {
-        if (packageVersion("jmvReadWrite") > '0.4.10') {
-            jmvReadWrite:::jmvOpn(dtaFrm = data, dtaTtl = title, rtnOut = FALSE)
-        } else {
-            cat('To use the system R from jamovi, a newer version of jmvReadWrite (> 0.4.9) is required.')
-        }        
-    } else {
-        if (Sys.info()[['sysname']] %in% c("Darwin", "Windows")) {
-            cat("openNew() requires that jmvReadWrite is installed in your system R installation.")
-        } else {
-            cat("openNew() is not available under 'system R' on Linux systems.")
-        }
-    }
+    # Rj opens these once the script has completed
+    dir <- "{{OPENPATH}}"
+    dir.create(dir, showWarnings=FALSE)
+    name <- sprintf('%05d.rds', length(list.files(dir)) + 1)
+    saveRDS(list(data=as.data.frame(data), title=title), file.path(dir, name))
+    invisible(NULL)
 }
 
 reportError <- function(result) {

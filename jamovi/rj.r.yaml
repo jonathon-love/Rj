@@ -10,7 +10,7 @@ items:
     visible: false
     clearWith:
       - code
-      - toggle
+      - run
       - R
       - vars
       - output

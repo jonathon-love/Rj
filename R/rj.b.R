@@ -2,7 +2,7 @@
 # the options which, when changed, require the script to be run again. changes
 # to anything else (i.e. resizing an image) leave the existing results in place.
 # this needs to match the clearWiths in rj.r.yaml and rjp.r.yaml
-.clearWith <- c('code', 'toggle', 'R', 'vars', 'output')
+.clearWith <- c('code', 'run', 'R', 'vars', 'output')
 
 RjClass <- R6::R6Class(
     "RjClass",
@@ -71,6 +71,26 @@ RjClass <- R6::R6Class(
                 self$results$add(item)
             }
         },
+        .openNew = function(data=NULL, title='') {
+
+            # provided to scripts as openNew(). opens the data in a new jamovi
+            # window, but only when the user ran the script, rather than when it
+            # runs again of its own accord (i.e. when the data is edited)
+
+            data <- as.data.frame(data)  # so bad data is an error in the script
+
+            if ( ! isTRUE(self$options$run))
+                return(invisible(NULL))
+
+            if (identical(title, ''))
+                title <- NULL  # jamovi will provide one
+
+            self$options$option('run')$perform(function(action) {
+                list(data=data, title=title)
+            })
+
+            invisible(NULL)
+        },
         .adoptImages = function() {
 
             # images created by the script have an options object of their own,
@@ -110,16 +130,19 @@ RjClass <- R6::R6Class(
             if (self$options$R == 'bundled') {
 
                 eval(code, self$data, echo, self$results,
-                     saveColumns=self$saveColumns)
+                     saveColumns=self$saveColumns,
+                     openNew=private$.openNew)
 
             } else {
 
                 scriptPath <- system.file('remote.R', package='Rj', mustWork=TRUE)
                 outputPath <- tempfile()
-                on.exit(unlink(outputPath))
+                openPath <- tempfile()
+                on.exit(unlink(c(outputPath, openPath), recursive=TRUE))
 
                 datasetPath <- gsub('\\', '/', .datasetPath, fixed=TRUE)
                 outputPath <- gsub('\\', '/', outputPath, fixed=TRUE)
+                openPath <- gsub('\\', '/', openPath, fixed=TRUE)
 
                 code <- gsub('\\', '\\\\', code, fixed=TRUE)
                 code <- gsub('"', '\\"', code, fixed=TRUE)
@@ -129,6 +152,7 @@ RjClass <- R6::R6Class(
                 script <- gsub('{{CODE}}', code, script, fixed=TRUE)
                 script <- gsub('{{DATASET}}', datasetPath, script, fixed=TRUE)
                 script <- gsub('{{OUTPATH}}', outputPath, script, fixed=TRUE)
+                script <- gsub('{{OPENPATH}}', openPath, script, fixed=TRUE)
                 script <- gsub('{{ECHO}}', echo, script, fixed=TRUE)
 
                 columns <- self$options$get('vars')
@@ -180,6 +204,11 @@ RjClass <- R6::R6Class(
                 results <- readRDS(file=outputPath)
                 for (item in results$items)
                     self$results$add(item)
+
+                for (path in sort(list.files(openPath, full.names=TRUE))) {
+                    dataset <- readRDS(path)
+                    private$.openNew(dataset$data, dataset$title)
+                }
 
                 # options <- jmvcore::Options$new();
                 # text <- jmvcore::Preformatted$new(options, 'output');

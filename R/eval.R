@@ -1,7 +1,8 @@
 
-eval <- function(script, data, echo, root, saveColumns=FALSE, ...) {
+eval <- function(script, data, echo, root, saveColumns=FALSE, openNew=NULL, ...) {
 
     eval.env <- new.env()
+    eval.env$openNew <- openNew
 
     if ( ! missing(data))
         eval.env$data <- data
@@ -164,8 +165,4 @@ eval <- function(script, data, echo, root, saveColumns=FALSE, ...) {
     }
 
     root
-}
-
-openNew <- function(data = NULL, title = "") {
-    jmvReadWrite:::jmvOpn(dtaFrm = data, dtaTtl = title, rtnOut = FALSE)
 }

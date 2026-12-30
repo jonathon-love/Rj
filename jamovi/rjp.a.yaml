@@ -46,9 +46,9 @@ options:
         - echo
       default: noEcho
 
-    - name: toggle
-      type: Bool
-      default: false
+    - name: run
+      type: Action
+      action: open
       hidden: true
 
     - name: createdColumns

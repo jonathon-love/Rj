@@ -10,7 +10,7 @@ items:
     visible: false
     clearWith:
       - code
-      - toggle
+      - run
       - R
       - vars
       - output
@@ -20,7 +20,7 @@ items:
     initInRun: true
     clearWith:
       - code
-      - toggle
+      - run
       - R
       - vars
       - output

@@ -4,7 +4,7 @@ name: Rj
 version: 2.7.18
 jms: '1.0'
 usesNative: true
-minApp: 2.5.0
+minApp: 2.7.12
 authors:
   - Jonathon Love
   - Maurizio Agosti

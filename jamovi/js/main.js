@@ -215,9 +215,9 @@ const events = {
                 ui.code.setValue(script);
             }
 
-            // toggle toggle so the analysis *always* reruns
-            // even if nothing has changed
-            ui.toggle.setValue( ! ui.toggle.value());
+            // run is an action, so the analysis *always* reruns even if
+            // nothing has changed. jamovi sets it back to false afterwards
+            ui.run.setValue(true);
 
             ui.view.model.options.endEdit();
 

@@ -10,7 +10,7 @@ RjOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
             R = "bundled",
             vars = NULL,
             output = "noEcho",
-            toggle = FALSE, ...) {
+            run = FALSE, ...) {
 
             super$initialize(
                 package="Rj",
@@ -47,30 +47,30 @@ RjOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     "noEcho",
                     "echo"),
                 default="noEcho")
-            private$..toggle <- jmvcore::OptionBool$new(
-                "toggle",
-                toggle,
-                default=FALSE,
+            private$..run <- jmvcore::OptionAction$new(
+                "run",
+                run,
+                action="open",
                 hidden=TRUE)
 
             self$.addOption(private$..code)
             self$.addOption(private$..R)
             self$.addOption(private$..vars)
             self$.addOption(private$..output)
-            self$.addOption(private$..toggle)
+            self$.addOption(private$..run)
         }),
     active = list(
         code = function() private$..code$value,
         R = function() private$..R$value,
         vars = function() private$..vars$value,
         output = function() private$..output$value,
-        toggle = function() private$..toggle$value),
+        run = function() private$..run$value),
     private = list(
         ..code = NA,
         ..R = NA,
         ..vars = NA,
         ..output = NA,
-        ..toggle = NA)
+        ..run = NA)
 )
 
 RjResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
@@ -92,7 +92,7 @@ RjResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                 visible=FALSE,
                 clearWith=list(
                     "code",
-                    "toggle",
+                    "run",
                     "R",
                     "vars",
                     "output")))}))
@@ -126,7 +126,7 @@ RjBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #' @param R .
 #' @param vars .
 #' @param output .
-#' @param toggle .
+#' @param run .
 #' @return A results object containing:
 #' \tabular{llllll}{
 #'   \code{results$lastRun} \tab \tab \tab \tab \tab a preformatted \cr
@@ -139,7 +139,7 @@ Rj <- function(
     R = "bundled",
     vars,
     output = "noEcho",
-    toggle = FALSE) {
+    run = FALSE) {
 
     if ( ! requireNamespace("jmvcore", quietly=TRUE))
         stop("Rj requires jmvcore to be installed (restart may be required)")
@@ -156,7 +156,7 @@ Rj <- function(
         R = R,
         vars = vars,
         output = output,
-        toggle = toggle)
+        run = run)
 
     analysis <- RjClass$new(
         options = options,
