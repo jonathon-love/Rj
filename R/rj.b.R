@@ -126,96 +126,28 @@ RjClass <- R6::R6Class(
 
             code <- self$options$code
             echo <- self$options$output == 'echo'
+            add <- resultsAdder(self$results)
 
             if (self$options$R == 'bundled') {
 
-                eval(code, self$data, echo, self$results,
-                     saveColumns=self$saveColumns,
-                     openNew=private$.openNew)
+                results <- evalScript(code, self$data, echo, add, private$.openNew)
 
             } else {
 
-                scriptPath <- system.file('remote.R', package='Rj', mustWork=TRUE)
-                outputPath <- tempfile()
-                openPath <- tempfile()
-                on.exit(unlink(c(outputPath, openPath), recursive=TRUE))
+                results <- private$.runSystemR(code, self$data, echo)
 
-                datasetPath <- gsub('\\', '/', .datasetPath, fixed=TRUE)
-                outputPath <- gsub('\\', '/', outputPath, fixed=TRUE)
-                openPath <- gsub('\\', '/', openPath, fixed=TRUE)
-
-                code <- gsub('\\', '\\\\', code, fixed=TRUE)
-                code <- gsub('"', '\\"', code, fixed=TRUE)
-
-                script <- readLines(scriptPath)
-                script <- paste0(script, collapse='\n')
-                script <- gsub('{{CODE}}', code, script, fixed=TRUE)
-                script <- gsub('{{DATASET}}', datasetPath, script, fixed=TRUE)
-                script <- gsub('{{OUTPATH}}', outputPath, script, fixed=TRUE)
-                script <- gsub('{{OPENPATH}}', openPath, script, fixed=TRUE)
-                script <- gsub('{{ECHO}}', echo, script, fixed=TRUE)
-
-                columns <- self$options$get('vars')
-                if (is.null(columns))
-                    columns <- character()
-                columns <- deparse1(columns)
-                script <- gsub('{{COLUMNS}}', columns, script, fixed=TRUE)
-
-                script <- gsub('{{SAVECOLUMNS}}', self$saveColumns, script, fixed=TRUE)
-
-                R <- private$.findR()
-
-                if (Sys.info()['sysname'] == 'Windows') {
-
-                    # unload cli, as it can crash R when it exits
-                    cleanupCode <- '
-                        try({
-                            cli_dll <- getLoadedDLLs()[["cli"]]
-                            if (!is.null(cli_dll))
-                                dyn.unload(cli_dll[["path"]])
-                        }, silent=TRUE)
-                        '
-
-                    script <- paste0(script, cleanupCode)
-                }
-
-                result <- private$.runSystemR(R, script)
-
-                for (line in result) {
-                    if (jmvcore::startsWith(line, 'ERROR: ')) {
-
-                        message <- substring(line, 8)
-                        if (message == 'Memory segment version is too new')
-                            message <- 'A newer version of jmvconnect is required'
-                        if (message == 'Memory segment version is too old')
-                            message <- 'A newer version of jamovi is required'
-                        stop(message, call.=FALSE)
-                    }
-                }
-
-                # the results are written last, so if they're there, the script
-                # completed. (R's exit status isn't a reliable indication, because
-                # it can crash while exiting)
-                if ( ! file.exists(outputPath)) {
-                    output <- paste(tail(result, 5), collapse='\n')
-                    stop(paste0('System R stopped without returning any results\n', output), call.=FALSE)
-                }
-
-                results <- readRDS(file=outputPath)
                 for (item in results$items)
-                    self$results$add(item)
+                    add(item$type, item$value)
 
-                for (path in sort(list.files(openPath, full.names=TRUE))) {
-                    dataset <- readRDS(path)
+                for (dataset in results$opened)
                     private$.openNew(dataset$data, dataset$title)
-                }
 
-                # options <- jmvcore::Options$new();
-                # text <- jmvcore::Preformatted$new(options, 'output');
-                # self$results$add(text)
-                #
-                # text$setContent(result)
+                if ( ! is.null(results$error))
+                    stop(results$error, call.=FALSE)
             }
+
+            if (self$saveColumns)
+                addColumns(self$results, results$columns, results$rowNames)
 
             private$.adoptImages()
             lastRun$setContent('complete')
@@ -243,10 +175,13 @@ RjClass <- R6::R6Class(
             print(recordedPlot)
             TRUE
         },
-        .runSystemR = function(R, script) {
+        .runSystemR = function(script, data, echo) {
 
-            # runs the script with the system R, and returns the lines it output.
+            # runs the script with the system R, and returns what evalScript()
+            # does, along with the items it output, and the data sets it opened.
             # we wait with checkpoints, so that the user can interrupt it
+
+            R <- private$.findR()
 
             env <- Sys.getenv()
             env <- env[ ! names(env) %in% c(
@@ -279,10 +214,30 @@ RjClass <- R6::R6Class(
             on.exit(unlink(tempPath, recursive=TRUE))
             env[['TMPDIR']] <- tempPath
 
-            scriptPath <- file.path(tempPath, 'script.R')
-            outputPath <- file.path(tempPath, 'output.txt')
+            # a copy, because its real path could contain spaces
+            scriptPath <- file.path(tempPath, 'remote.R')
+            file.copy(system.file('remote.R', package='Rj', mustWork=TRUE), scriptPath)
 
-            writeLines(enc2utf8(script), scriptPath, useBytes=TRUE)
+            inputPath <- file.path(tempPath, 'input.rds')
+            outputPath <- file.path(tempPath, 'output.rds')
+            logPath <- file.path(tempPath, 'log.txt')
+
+            # recreated from its source, so it isn't tied to our namespace, or to
+            # the version of R that compiled it
+            evalScript <- as.function(
+                c(formals(evalScript), body(evalScript)),
+                envir=globalenv())
+
+            saveRDS(
+                list(
+                    script=script,
+                    data=data,
+                    echo=echo,
+                    evalScript=evalScript,
+                    evaluatePath=dirname(getNamespaceInfo('evaluate', 'path')),
+                    outputPath=outputPath),
+                file=inputPath,
+                compress=FALSE)
 
             command <- R$path
             args <- c('--no-save', '--no-restore', '--slave')
@@ -299,9 +254,9 @@ RjClass <- R6::R6Class(
 
             process <- processx::process$new(
                 command=command,
-                args=args,
+                args=c(args, '--args', inputPath),
                 stdin=stdin,
-                stdout=outputPath,
+                stdout=logPath,
                 stderr='2>&1',
                 env=env,
                 cleanup_tree=TRUE,
@@ -323,7 +278,16 @@ RjClass <- R6::R6Class(
                 private$.checkpoint(flush=FALSE)
             }
 
-            readLines(outputPath, warn=FALSE, encoding='UTF-8')
+            # the results are written last, so if they're there, the script
+            # completed. (R's exit status isn't a reliable indication, because
+            # it can crash while exiting)
+            if ( ! file.exists(outputPath)) {
+                log <- readLines(logPath, warn=FALSE, encoding='UTF-8')
+                log <- paste(tail(log, 5), collapse='\n')
+                stop(trimws(paste0('System R stopped without returning any results\n', log)), call.=FALSE)
+            }
+
+            readRDS(outputPath)
         },
         .findR = function() {
 

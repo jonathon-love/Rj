@@ -1,170 +1,156 @@
 
-eval <- function(script, data, echo, root, saveColumns=FALSE, openNew=NULL, ...) {
+# runs a script, and passes what it outputs to add(type, value), where type is
+# one of 'source', 'text', 'html' or 'image'. returns any columns the script
+# added to the data.
+#
+# this also runs in the system R, where neither Rj nor jmvcore is available, so
+# it can only make use of base R and evaluate
 
-    eval.env <- new.env()
-    eval.env$openNew <- openNew
+evalScript <- function(script, data, echo, add, openNew) {
 
-    if ( ! missing(data))
-        eval.env$data <- data
+    # not a child of this function, so scripts don't see the variables in here
+    env <- new.env(parent=parent.env(environment()))
+    env$data <- data
+    env$openNew <- openNew
 
-    origColumnNames <- colnames(eval.env$data)
+    source_handler <- function(value) {
+        value <- trimws(value$src)
+        if (echo && value != '')
+            add('source', value)
+    }
 
-    env <- new.env()
-    env$count <- 1
+    text_handler <- function(text) {
+        add('text', text)
+    }
 
-    env$echo <- isTRUE(echo)
+    value_handler <- function(object) {
 
-    createdColumns <- jmvcore::OptionOutput$new('createdColumns')
-    createdColumns$value <- list(value=saveColumns, vars=character(), synced=character())
-    options <- jmvcore::Options$new()
-    options$.addOption(createdColumns)
-
-    if (missing(root))
-        root <- jmvcore::Group$new(options, title="Results")
-
-    text_handler <- function(object, capture=TRUE) {
-
-        if (inherits(object, 'ResultsElement')) {
-
+        if (inherits(object, 'ResultsElement'))
             object$print()
-
-        } else {
-
-            if (inherits(object, 'shiny.tag')) {
-                results <- jmvcore::Html$new(options, paste(env$count))
-            } else {
-                results <- jmvcore::Preformatted$new(options, paste(env$count))
-            }
-            
-            env$count <- env$count + 1
-            env$last <- NULL
-            root$add(results)
-
-            if (inherits(object, 'shiny.tag')) {
-                value <- as.character(object)
-            } else if (is.character(object) && ! capture) {
-                value <- object
-            } else {
-                value <- capture.output(object)
-            }
-
-            results$setContent(value)
-        }
+        else if (inherits(object, 'shiny.tag'))
+            add('html', as.character(object))
+        else
+            add('text', utils::capture.output(object))
 
         # evaluate outputs whatever we visibly return, so character values would
         # appear a second time
         invisible(NULL)
     }
 
-    source_handler <- function(value) {
-        if ( ! env$echo)
-            return()
-
-        value <- trimws(value$src)
-        if (value == '')
-            return()
-
-        if (is.null(env$last) || ! inherits(env$last, 'Preformatted')) {
-            results <- jmvcore::Preformatted$new(options, paste(env$count))
-            root$add(results)
-            env$count <- env$count + 1
-        }
-        else {
-            results <- env$last
-        }
-
-        value <- paste0('> ', value)
-
-        content <- results$content
-        if (content != '')
-            content <- paste0(content, '\n', value)
-        else
-            content <- value
-
-        results$setContent(content)
-        env$last <- results
-    }
-
     graphics_handler <- function(plot) {
-        results <- jmvcore::Image$new(
-            options=options,
-            name=paste(env$count),
-            renderFun='.render',
-            width=400,
-            height=300)
-        root$add(results)
-        results$setState(plot)
-        env$count <- env$count + 1
-        env$last <- NULL
+        add('image', plot)
     }
 
     handler <- evaluate::new_output_handler(
         source=source_handler,
-        text=function(text) text_handler(text, FALSE),
-        value=function(text) text_handler(text, TRUE),
+        text=text_handler,
+        value=value_handler,
         graphics=graphics_handler)
 
     # prevents a flashing window on windows
-    options(device=function(...) pdf(file=NULL, ...))
+    options(device=function(...) grDevices::pdf(file=NULL, ...))
 
-    data <- evaluate::evaluate(
+    evaluate::evaluate(
         input=script,
-        envir=eval.env,
+        envir=env,
         output_handler=handler,
         stop_on_error=2)
 
-    data <- eval.env$data
-
-    output <- jmvcore::Output$new(options, 'createdColumns', initInRun=TRUE)
-
-    if (output$enabled) {
-
-        root$add(output)
-
-        keys  <- character()
-        names <- character()
-        descs <- character()
-        types <- character()
-
-        i <- 1
-
-        for (columnName in colnames(data)) {
-            if (columnName %in% origColumnNames)
-                next()
-            column <- data[[columnName]]
-            keys <- c(keys, as.character(i))
-            names <- c(names, columnName)
-
-            i <- i + 1
-
-            desc <- attr(column, 'jmv-desc')
-            if (is.null(desc))
-                desc <- ''
-
-            descs <- c(descs, desc)
-
-            if (is.numeric(column))
-                type <- 'continuous'
-            else if (is.ordered(column))
-                type <- 'ordinal'
-            else
-                type <- 'nominal'
-
-            types <- c(types, type)
-        }
-
-        output$set(keys, names, descs, types)
-
-        i <- 1
-        for (name in names) {
-            output$setValues(key=as.character(i), data[[name]])
-            i <- i + 1
-        }
-
-        rowNums <- as.integer(rownames(data))
-        if ( ! any(is.na(rowNums)))
-            output$setRowNums(rowNums)
+    columns <- list()
+    if (is.data.frame(env$data)) {
+        added <- setdiff(colnames(env$data), colnames(data))
+        columns <- as.list(env$data)[added]
     }
 
-    root
+    list(columns=columns, rowNames=rownames(env$data))
+}
+
+# returns an add() function (see above), which adds results to root
+
+resultsAdder <- function(root) {
+
+    options <- jmvcore::Options$new()
+    count <- 0
+    source <- NULL  # the element with the source code, if it was the last added
+
+    add <- function(type, value) {
+
+        if (type == 'source') {
+            value <- paste0('> ', value)
+            if ( ! is.null(source)) {
+                source$setContent(paste0(source$content, '\n', value))
+                return(invisible(NULL))
+            }
+        }
+
+        count <<- count + 1
+        name <- paste(count)
+
+        if (type == 'image') {
+            results <- jmvcore::Image$new(
+                options=options,
+                name=name,
+                renderFun='.render',
+                width=400,
+                height=300)
+        } else if (type == 'html') {
+            results <- jmvcore::Html$new(options, name)
+        } else {
+            results <- jmvcore::Preformatted$new(options, name)
+        }
+
+        root$add(results)
+
+        if (type == 'image')
+            results$setState(value)
+        else
+            results$setContent(value)
+
+        source <<- if (type == 'source') results
+
+        invisible(NULL)
+    }
+
+    add
+}
+
+# adds the columns returned by evalScript() to root, so that jamovi adds them
+# to the data set
+
+addColumns <- function(root, columns, rowNames) {
+
+    createdColumns <- jmvcore::OptionOutput$new('createdColumns')
+    createdColumns$value <- list(value=TRUE, vars=character(), synced=character())
+    options <- jmvcore::Options$new()
+    options$.addOption(createdColumns)
+
+    output <- jmvcore::Output$new(options, 'createdColumns', initInRun=TRUE)
+    root$add(output)
+
+    keys <- as.character(seq_along(columns))
+
+    descs <- vapply(columns, function(column) {
+        desc <- attr(column, 'jmv-desc')
+        if (is.null(desc))
+            desc <- ''
+        desc
+    }, '', USE.NAMES=FALSE)
+
+    types <- vapply(columns, function(column) {
+        if (is.numeric(column))
+            'continuous'
+        else if (is.ordered(column))
+            'ordinal'
+        else
+            'nominal'
+    }, '', USE.NAMES=FALSE)
+
+    output$set(keys, as.character(names(columns)), descs, types)
+
+    for (i in seq_along(columns))
+        output$setValues(key=keys[i], columns[[i]])
+
+    rowNums <- suppressWarnings(as.integer(rowNames))
+    if ( ! any(is.na(rowNums)))
+        output$setRowNums(rowNums)
 }

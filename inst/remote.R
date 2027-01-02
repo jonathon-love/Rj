@@ -1,50 +1,63 @@
 
+# runs a script in the system R. Rj provides everything we need in an .rds file,
+# and we write everything the script produced to another. see .runSystemR()
+
 if (Sys.info()['sysname'] == 'Windows') {
     invisible(Sys.setlocale('LC_ALL', '.UTF-8'))
 } else {
     invisible(Sys.setlocale('LC_ALL', 'en_US.UTF-8'))
 }
 
-openNew <- function(data = NULL, title = "") {
-    # Rj opens these once the script has completed
-    dir <- "{{OPENPATH}}"
-    dir.create(dir, showWarnings=FALSE)
-    name <- sprintf('%05d.rds', length(list.files(dir)) + 1)
-    saveRDS(list(data=as.data.frame(data), title=title), file.path(dir, name))
-    invisible(NULL)
-}
-
-reportError <- function(result) {
-    error <- attr(result, 'condition')
-    if ( ! is.null(error$message)) {
-        cat(paste0('ERROR: ', error$message, '\n'))
-    } else {
-        cat('ERROR: Unknown error\n')
-    }
-}
-
-result <- try({
-
-    if ( ! requireNamespace('jmvconnect', quietly=TRUE))
-        stop('To use the system R from jamovi, jmvconnect must be installed', call.=FALSE)
-
-    if (packageVersion('jmvconnect') < '1.0.7')
-        stop('To use the system R from jamovi, a newer version of jmvconnect is required', call.=FALSE)
-
-    if ({{SAVECOLUMNS}} && packageVersion('jmvconnect') < '2.3.13')
-        stop('To use the system R with Rj Editor+, a newer version of jmvconnect is required', call.=FALSE)
-
-}, silent=TRUE)
-
 library('methods')  # necessary on windows for some reason
 
-if (inherits(result, 'try-error')) {
-    reportError(result)
-} else {
-    result <- try(jmvconnect:::evalRemote("{{CODE}}", "{{DATASET}}", {{ECHO}}, "{{OUTPATH}}", figWidth=400, figHeight=300, columns={{COLUMNS}}, saveColumns={{SAVECOLUMNS}}), silent=TRUE)
-    if (inherits(result, 'try-error')) {
-        reportError(result)
-    } else {
-        cat('OK\n')
+local({
+
+    input <- readRDS(commandArgs(trailingOnly=TRUE)[1])
+
+    items <- list()
+    opened <- list()
+
+    add <- function(type, value) {
+        items[[length(items) + 1]] <<- list(type=type, value=value)
+        invisible(NULL)
     }
+
+    openNew <- function(data=NULL, title='') {
+        # Rj opens these once the script has completed
+        data <- as.data.frame(data)
+        opened[[length(opened) + 1]] <<- list(data=data, title=title)
+        invisible(NULL)
+    }
+
+    results <- tryCatch({
+
+        # evaluate doesn't contain compiled code, so we can use jamovi's copy,
+        # and nothing needs to be installed in the system R
+        tryCatch(
+            loadNamespace('evaluate', lib.loc=input$evaluatePath),
+            error=function(e) {
+                if ( ! requireNamespace('evaluate', quietly=TRUE))
+                    stop('To use the system R from jamovi, the evaluate package must be installed', call.=FALSE)
+            })
+
+        input$evalScript(input$script, input$data, input$echo, add, openNew)
+
+    }, error=function(e) list(error=conditionMessage(e)))
+
+    results$items <- items
+    results$opened <- opened
+
+    # renamed once complete, so Rj never sees part of a file
+    partPath <- paste0(input$outputPath, '.part')
+    saveRDS(results, partPath, compress=FALSE)
+    invisible(file.rename(partPath, input$outputPath))
+})
+
+if (Sys.info()['sysname'] == 'Windows') {
+    # unload cli, as it can crash R when it exits
+    try({
+        cli_dll <- getLoadedDLLs()[['cli']]
+        if ( ! is.null(cli_dll))
+            dyn.unload(cli_dll[['path']])
+    }, silent=TRUE)
 }
