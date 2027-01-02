@@ -51,7 +51,9 @@ eval <- function(script, data, echo, root, saveColumns=FALSE, openNew=NULL, ...)
             results$setContent(value)
         }
 
-        object
+        # evaluate outputs whatever we visibly return, so character values would
+        # appear a second time
+        invisible(NULL)
     }
 
     source_handler <- function(value) {
