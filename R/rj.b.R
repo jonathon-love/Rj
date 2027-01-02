@@ -250,6 +250,7 @@ RjClass <- R6::R6Class(
 
             env <- Sys.getenv()
             env <- env[ ! names(env) %in% c(
+                'R_HOME',
                 'R_ENVIRON',
                 'R_PROFILE',
                 'R_PROFILE_USER',
@@ -286,7 +287,14 @@ RjClass <- R6::R6Class(
                 env=env,
                 cleanup_tree=TRUE,
                 windows_hide_window=TRUE)
-            on.exit(process$kill_tree(), add=TRUE, after=FALSE)
+            on.exit({
+                # kill_tree() can miss programs started by the script (under
+                # macOS, it can't identify the system's own, i.e. ping), so we
+                # kill R's process group too. R is always the leader of its own
+                if (Sys.info()['sysname'] != 'Windows' && process$is_alive())
+                    system2('kill', c('-s', 'KILL', '--', -process$get_pid()), stdout=FALSE, stderr=FALSE)
+                process$kill_tree()
+            }, add=TRUE, after=FALSE)
 
             while (process$is_alive()) {
                 process$wait(timeout=200)
