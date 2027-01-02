@@ -272,20 +272,40 @@ RjClass <- R6::R6Class(
                 env[['PATH']] <- '/usr/bin:/bin:/usr/sbin:/sbin'
             }
 
-            scriptPath <- tempfile(fileext='.R')
-            outputPath <- tempfile(fileext='.txt')
-            on.exit(unlink(c(scriptPath, outputPath)))
+            # when R's killed it can't clean up its own temp directory, so we have
+            # it put it inside one of ours, which we can
+            tempPath <- tempfile()
+            dir.create(tempPath)
+            on.exit(unlink(tempPath, recursive=TRUE))
+            env[['TMPDIR']] <- tempPath
+
+            scriptPath <- file.path(tempPath, 'script.R')
+            outputPath <- file.path(tempPath, 'output.txt')
 
             writeLines(enc2utf8(script), scriptPath, useBytes=TRUE)
 
+            command <- R$path
+            args <- c('--no-save', '--no-restore', '--slave')
+            stdin <- scriptPath
+
+            if (Sys.info()['sysname'] == 'Windows') {
+                # R.exe runs Rterm.exe through cmd.exe, but only the process we
+                # start ourselves ends with jamovi, so it needs to be Rterm.
+                # (Rterm hangs if it's given the script through stdin)
+                command <- file.path(dirname(command), 'Rterm.exe')
+                args <- c(args, '-f', scriptPath)
+                stdin <- NULL
+            }
+
             process <- processx::process$new(
-                command=R$path,
-                args=c('--no-save', '--no-restore', '--slave'),
-                stdin=scriptPath,
+                command=command,
+                args=args,
+                stdin=stdin,
                 stdout=outputPath,
                 stderr='2>&1',
                 env=env,
                 cleanup_tree=TRUE,
+                supervise=Sys.info()['sysname'] != 'Windows',  # so R ends with jamovi
                 windows_hide_window=TRUE)
             on.exit({
                 # kill_tree() can miss programs started by the script (under
@@ -294,6 +314,8 @@ RjClass <- R6::R6Class(
                 if (Sys.info()['sysname'] != 'Windows' && process$is_alive())
                     system2('kill', c('-s', 'KILL', '--', -process$get_pid()), stdout=FALSE, stderr=FALSE)
                 process$kill_tree()
+                # windows can't delete the files R has open until it's gone
+                process$wait(timeout=2000)
             }, add=TRUE, after=FALSE)
 
             while (process$is_alive()) {
